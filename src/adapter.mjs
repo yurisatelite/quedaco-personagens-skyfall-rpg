@@ -4,7 +4,7 @@ export const MODULE_ID='quedaco-personagens-skyfall-rpg';
 /** Adapter for the inspected Skyfall 1.0.1 schema. Never reimplements its effects. */
 export function assertCompatible(game) {
   if (game.system.id !== 'skyfall') throw Error('Este criador requer o sistema Skyfall.');
-  if (Number(String(game.version).split('.')[0]) !== 13) throw Error('Esta versão do criador foi preparada para Foundry 13.');
+  if (![13,14].includes(Number(String(game.version).split('.')[0]))) throw Error('Esta versão foi preparada para o Foundry 13 e 14.');
 }
 export function actorSource(draft, userId) {
   if (!draft.name?.trim()) throw Error('Dê um nome ao personagem.');
