@@ -31,10 +31,18 @@ const BACKGROUND={
   'proletario':[['fitn','apti'],1],'viajante intrepido':[['natu','perc'],2,['bo']]
 };
 
+const SUPPLEMENT=new Map();
+export function registerBackground(name,data){SUPPLEMENT.set(normalize(name),data);}
+function supplementBackground(name){
+  const data=SUPPLEMENT.get(normalize(name));if(!data)return null;
+  const fixed=data.fixed??[],options=data.options?.length?data.options:Object.keys(SKILLS).filter(id=>id!=='navi'&&!fixed.includes(id));
+  return {table:[options,data.languages??0,[],data.count??1],fixed};
+}
+
 export function buildTrainingPlan(className,backgroundName,spellcasting='',choices={},intelligence=0,spells=[]) {
   const cls=CLASS[normalize(className)];if(!cls)throw Error('Classe sem treinamento mapeado.');
-  const bg=BACKGROUND[normalize(backgroundName)];if(!bg)throw Error('Antecedente sem treinamento mapeado.');
-  const fixed={proficiencies:[...cls.proficiencies],skills:[...cls.skills],protections:[...cls.protections],languages:['common',...(bg[2]??[])],notes:[...(bg[4]??[])]};
+  const extra=supplementBackground(backgroundName),bg=BACKGROUND[normalize(backgroundName)]??extra?.table;if(!bg)throw Error('Antecedente sem treinamento mapeado.');
+  const fixed={proficiencies:[...cls.proficiencies],skills:[...cls.skills,...(extra?.fixed??[])],protections:[...cls.protections],languages:['common',...(bg[2]??[])],notes:[...(bg[4]??[])]};
   if(normalize(className)==='ocultista'&&spellcasting)fixed.protections.push(spellcasting);
   const groups=cls.groups.map(item=>({...item,options:[...item.options]}));
   if(normalize(className)==='especialista') {

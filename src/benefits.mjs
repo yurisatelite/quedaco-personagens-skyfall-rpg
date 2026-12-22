@@ -26,6 +26,9 @@ export async function buildCharacterPlan(catalog,selections={},choices={},target
   const enqueue=(entry,document,atLevel=1,selected=false)=>{const key=`${document.uuid}|${atLevel}|${selected}`;if(queued.has(key))return;queued.add(key);queue.push({entry,document,atLevel,selected});};
   for(const entry of rootEntries){const document=await catalog.document(entry.uuid);roots.push({entry,document});enqueue(entry,document,entry.type==='class'?1:0);}
   const curse=roots.find(root=>root.entry.type==='curse')?.document;
+  // Herança de suplemento: o Legado oficial não aponta para ela, então entra pela flag do próprio item.
+  const legacyRoot=roots.find(root=>root.entry.type==='legacy'),extraHeritage=legacyRoot&&catalog.extras?.('heritage',legacyRoot.entry.name).find(item=>item.uuid===selections.heritage);
+  if(extraHeritage){const child=await catalog.document(extraHeritage.uuid),node={entry:extraHeritage,document:child,originId:null,parentUuid:legacyRoot.document.uuid,atLevel:1};included.push(node);includedByUuid.set(extraHeritage.uuid,node);enqueue(extraHeritage,child,1);}
   const processQueue=async()=>{
     while(queue.length){
       const {document,atLevel}=queue.shift();
@@ -52,8 +55,15 @@ export async function buildCharacterPlan(catalog,selections={},choices={},target
   const populate=async group=>{
     let uuids=[];
     if(group.granting==='feat'){
-      uuids.push(...array(group.owner.system?.feats));
-      if(group.owner.type==='legacy'&&curse)uuids.push(...array(curse.system?.feats));
+      // A consulta do sistema diz de quem pode vir o talento (ex.: "legacy;curse;class;path").
+      const wanted=String(group.query).split(';').filter(Boolean),byOrigin=wanted.length&&wanted.every(token=>['legacy','curse','class','path'].includes(token));
+      const owners=[{entry:catalog.entry?.(group.owner.uuid)??{name:group.owner.name},document:group.owner}];
+      if(byOrigin){
+        for(const root of roots)if(wanted.includes(root.entry.type))owners.push(root);
+        if(wanted.includes('path'))for(const uuid of Object.values(choices).flatMap(array).filter(Boolean)){const entry=catalog.entry?.(uuid);if(entry?.type==='path')owners.push({entry,document:await catalog.document(entry.uuid)});}
+        if(!wanted.includes(group.owner.type))owners.shift();
+      }else if(group.owner.type==='legacy'&&curse)owners.push({entry:{name:curse.name},document:curse});
+      for(const {entry,document} of owners){uuids.push(...array(document.system?.feats));uuids.push(...(catalog.extras?.('feat',entry.name)??[]).map(item=>item.uuid));}
     }else if(group.granting==='path')uuids.push(...catalog.list('path').map(item=>item.uuid));
     else if(group.granting==='spell'){
       const query=normalize(group.query),owner=normalize(group.owner.name);

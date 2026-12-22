@@ -71,6 +71,8 @@ const BACKGROUND_NOTES={
   'viajante intrepido':'Roupas de viajante e verba exclusiva de 5d6+30 para equipamentos de exploração.'
 };
 
+export function registerBackgroundNote(name,note){if(note&&!(normalize(name) in BACKGROUND_NOTES))BACKGROUND_NOTES[normalize(name)]=note;}
+
 export async function buildBackgroundEquipmentPlan(catalog,backgroundName,proficiencies=[]) {
   const key=normalize(backgroundName);if(!(key in BACKGROUND_NOTES))throw Error('Antecedente sem equipamento mapeado.');
   const fixed=[];const groups=[];const notes=[BACKGROUND_NOTES[key]];

@@ -1,5 +1,7 @@
 import { auditCatalog } from './coverage.mjs';
 import { normalize } from './rules.mjs';
+import { registerBackground } from './training.mjs';
+import { registerBackgroundNote } from './equipment.mjs';
 
 export const ITEM_TYPES = ['legacy','heritage','curse','background','class','path','feature','feat','ability','spell','weapon','armor','clothing','equipment','consumable','loot','sigil','seal'];
 const CREATION_TYPES=new Set(['legacy','heritage','curse','background','class','path','feature','feat','ability']);
@@ -20,6 +22,10 @@ function identity(entry){
   return `${entry.type}|${normalize(entry.system?.identifier)||name}`;
 }
 
+// Opções que o compêndio oficial traz sem vínculo com nenhum dono. A Corte do Crepúsculo é a
+// herança de Elfes do universo alternativo do Livro Básico (p. 424), liberada pela Mestra.
+const UNLINKED={'heritage|corte do crepusculo':'Elfe'};
+
 /** Catálogo canônico dos compêndios. Itens soltos do Mundo não entram nas escolhas. */
 export class Catalog {
   constructor(game){this.game=game;this.items=[];this.allItems=[];this.aliases=new Map();this.failures=[];this.packs=[];this.documents=new Map();}
@@ -30,7 +36,7 @@ export class Catalog {
       if(pack.metadata?.system&&pack.metadata.system!=='skyfall')continue;
       if(pack.visible===false){this.failures.push({pack:pack.collection,reason:'Compêndio sem permissão de leitura.'});continue;}
       try{
-        const index=await pack.getIndex({fields:['type','img','system.identifier','system.price','system.quantity','system.capacity','system.category','system.purpose','system.type','system.descriptors']});
+        const index=await pack.getIndex({fields:['type','img','system.identifier','system.price','system.quantity','system.capacity','system.category','system.purpose','system.type','system.descriptors','flags.quedaco']});
         this.packs.push({id:pack.collection,label:pack.metadata.label,count:index.size??index.length});
         for(const entry of index)if(ITEM_TYPES.includes(entry.type))this.allItems.push({...entry,uuid:entry.uuid??`Compendium.${pack.collection}.Item.${entry._id}`,source:pack.metadata.label});
       }catch(error){this.failures.push({pack:pack.collection,reason:error.message});}
@@ -39,10 +45,14 @@ export class Catalog {
     for(const entry of this.allItems){const key=identity(entry),current=chosen.get(key);if(!current||sourceScore(entry)<sourceScore(current))chosen.set(key,entry);}
     this.items=[...chosen.values()].sort((a,b)=>a.name.localeCompare(b.name,'pt-BR')||a.uuid.localeCompare(b.uuid));
     for(const entry of this.allItems)this.aliases.set(entry.uuid,chosen.get(identity(entry))?.uuid??entry.uuid);
+    // Antecedentes de suplemento trazem o próprio treino numa flag do item.
+    for(const entry of this.items){const data=entry.type==='background'&&entry.flags?.quedaco?.training;if(data){registerBackground(entry.name,data);registerBackgroundNote(entry.name,data.equipment);}}
     this.audit=auditCatalog(this.items);
     return this;
   }
   entry(uuid){const canonical=this.aliases.get(uuid)??uuid;return this.items.find(item=>item.uuid===canonical)??this.allItems.find(item=>item.uuid===uuid);}
+  /** Itens de suplemento que se declaram parte de um Legado, Maldição, Classe ou Trilha (flags.quedaco.parent). */
+  extras(type,ownerName){const owner=normalize(ownerName);return this.items.filter(item=>item.type===type&&owner&&normalize(item.flags?.quedaco?.parent??UNLINKED[`${type}|${normalize(item.name)}`])===owner);}
   list(type,query=''){return this.items.filter(item=>(!type||item.type===type)&&item.name.toLocaleLowerCase('pt-BR').includes(query.toLocaleLowerCase('pt-BR')));}
   async document(uuid){
     const requested=this.allItems.some(item=>item.uuid===uuid)?uuid:(this.entry(uuid)?.uuid??uuid);
@@ -58,6 +68,7 @@ export class Catalog {
   async linkedItems(uuid,options={}){
     const benefits=await this.benefits(uuid,options),linked=[];
     for(const benefit of benefits){if(!benefit.uuid)continue;const item=this.entry(benefit.uuid);if(item)linked.push(item);else this.failures.push({pack:uuid,reason:`Benefício aponta para documento inacessível: ${benefit.uuid}`});}
+    if(options.type==='heritage')linked.push(...this.extras('heritage',this.entry(uuid)?.name));
     return [...new Map(linked.map(item=>[item.uuid,item])).values()];
   }
   async auditBenefits(types=['legacy','heritage','curse','background','class','path']){

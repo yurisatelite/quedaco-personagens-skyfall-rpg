@@ -32,7 +32,7 @@ Este arquivo distingue catálogo, texto de regras, escolhas variáveis e ficha j
 
 ## Pendente antes de liberar como criador completo
 
-- Resolver a herança `Corte do Crepúsculo`, presente no compêndio mas sem vínculo com qualquer legado. Ela fica fora das opções até haver fonte segura para atribuí-la.
+- A herança `Corte do Crepúsculo` (sem vínculo no compêndio) é oferecida aos Elfes desde 0.5.0.
 - Completar escolhas variáveis contidas apenas em prosa dentro de alguns legados e talentos, incluindo tamanho, deslocamento, bênçãos e outras decisões internas.
 - Requisitos, quantidade de magias, bônus de INT, fragmentação, aprimoramentos e outras variáveis derivadas.
 - Simulação opcional de venda do equipamento inicial por metade do preço.
