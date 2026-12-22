@@ -18,8 +18,19 @@ export const normalize = value => String(value ?? '').normalize('NFD').replace(/
 export function classRules(name) {
   return Object.entries(CLASS_RULES).find(([key]) => normalize(key) === normalize(name))?.[1] ?? null;
 }
+// Antecedentes de suplemento: a regra vem do texto do próprio item. Os do livro têm prioridade.
+const SUPPLEMENT_MONEY = new Map();
+/** Lê "T$ 3d6+10" de um texto; sem essa expressão, devolve null. */
+export function parseMoneyRule(text) {
+  const match = String(text ?? '').match(/T\$\s*(\d+)d(\d+)(?:\s*\+\s*(\d+))?/i);
+  return match ? { dice: Number(match[1]), sides: Number(match[2]), bonus: Number(match[3] ?? 0) } : null;
+}
+/** Sem regra de dinheiro, o antecedente não soma nada: só a classe enche a bolsa. */
+export function registerBackgroundMoney(name, rule) {
+  SUPPLEMENT_MONEY.set(normalize(name), { name, dice: 0, sides: 6, bonus: 0, ...rule, budgetOnly: false, debt: false });
+}
 export function backgroundRules(name) {
-  return BACKGROUNDS.find(b => normalize(b.name) === normalize(name).replace('detetivo', 'detetive')) ?? null;
+  return BACKGROUNDS.find(b => normalize(b.name) === normalize(name).replace('detetivo', 'detetive')) ?? SUPPLEMENT_MONEY.get(normalize(name)) ?? null;
 }
 export function modifier(total) {
   if (!Number.isInteger(total) || total < 3 || total > 18) throw Error('A soma dos três dados deve estar entre 3 e 18.');
@@ -71,7 +82,7 @@ export function moneyResult(rule, diceSum) {
 export function startingMoney(className, backgroundName, classSum, backgroundSum) {
   const cls = classRules(className), bg = backgroundRules(backgroundName);
   if (!cls || !bg) throw Error('Esta opção ainda não tem dinheiro mapeado. Confira o conteúdo da mesa.');
-  const fromClass = moneyResult(cls.money, classSum), fromBackground = moneyResult(bg, backgroundSum);
+  const fromClass = moneyResult(cls.money, classSum), fromBackground = moneyResult(bg, bg.dice ? backgroundSum : 0);
   const cash = fromClass + (bg.budgetOnly ? 0 : fromBackground);
   return { cash, wallet: wallet(cash), fromClass, fromBackground, equipmentBudget: bg.budgetOnly ? fromBackground : 0, debt: bg.debt ? fromBackground*10 : 0 };
 }

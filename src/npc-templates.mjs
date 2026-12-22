@@ -161,7 +161,8 @@ export async function grantOptions(plan,group,catalog,choices){
   const entries=[...plan.roots.map(row=>row.entry),...plan.included.map(row=>row.entry),...Object.values(choices).flat().map(uuid=>catalog.entry(uuid)).filter(Boolean)];
   const documents=await Promise.all([...new Map(entries.map(entry=>[entry.uuid,entry])).values()].map(entry=>catalog.document(entry.uuid)));
   const owners=query.length?documents.filter(doc=>query.includes(doc.type)||query.includes(doc.system?.identifier)):[group.owner];
-  const uuids=new Set(owners.flatMap(doc=>arr(doc.system?.feats)));
+  // Talentos de suplemento não estão na lista do dono oficial: entram pelo vínculo do próprio item.
+  const uuids=new Set(owners.flatMap(doc=>[...arr(doc.system?.feats),...(catalog.extras?.('feat',doc.name)??[]).map(item=>item.uuid)]));
   return [...uuids].map(uuid=>catalog.entry(uuid)).filter(Boolean);
 }
 

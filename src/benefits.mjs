@@ -12,18 +12,19 @@ async function entriesFromUuids(catalog,uuids){
   for(const uuid of uuids){const item=catalog.entry?.(uuid)??catalog.items.find(entry=>entry.uuid===uuid);if(item)entries.push(item);}
   return [...new Map(entries.map(entry=>[entry.uuid,entry])).values()];
 }
-function allowedBenefit(document,benefit,targetLevel){
+// Na trilha, 1 marca as características iniciais e 2 as avançadas; não é nível de personagem.
+function allowedBenefit(document,benefit,targetLevel,advanced){
   const level=Number(benefit.level??0);
   if(document.type==='class')return level>=1&&level<=targetLevel;
-  if(document.type==='path')return level===0||level<=targetLevel;
+  if(document.type==='path')return advanced?level===2:level<=1;
   return level===0;
 }
 
 export async function buildCharacterPlan(catalog,selections={},choices={},targetLevel=1){
   const level=Math.max(1,Math.min(12,Number(targetLevel)||1));
   const rootEntries=rootTypes.map(type=>catalog.entry?.(selections[type])??catalog.items.find(item=>item.uuid===selections[type])).filter(Boolean);
-  const roots=[],included=[],includedByUuid=new Map(),groups=new Map(),queue=[],queued=new Set();
-  const enqueue=(entry,document,atLevel=1,selected=false)=>{const key=`${document.uuid}|${atLevel}|${selected}`;if(queued.has(key))return;queued.add(key);queue.push({entry,document,atLevel,selected});};
+  const roots=[],included=[],includedByUuid=new Map(),groups=new Map(),missing=[],queue=[],queued=new Set();
+  const enqueue=(entry,document,atLevel=1,selected=false,advanced=false)=>{const key=`${document.uuid}|${atLevel}|${selected}|${advanced}`;if(queued.has(key))return;queued.add(key);queue.push({entry,document,atLevel,selected,advanced});};
   for(const entry of rootEntries){const document=await catalog.document(entry.uuid);roots.push({entry,document});enqueue(entry,document,entry.type==='class'?1:0);}
   const curse=roots.find(root=>root.entry.type==='curse')?.document;
   // Herança de suplemento: o Legado oficial não aponta para ela, então entra pela flag do próprio item.
@@ -31,13 +32,13 @@ export async function buildCharacterPlan(catalog,selections={},choices={},target
   if(extraHeritage){const child=await catalog.document(extraHeritage.uuid),node={entry:extraHeritage,document:child,originId:null,parentUuid:legacyRoot.document.uuid,atLevel:1};included.push(node);includedByUuid.set(extraHeritage.uuid,node);enqueue(extraHeritage,child,1);}
   const processQueue=async()=>{
     while(queue.length){
-      const {document,atLevel}=queue.shift();
-      for(const benefit of array(document.system?.benefits).filter(item=>allowedBenefit(document,item,level))){
-        const benefitLevel=Number(benefit.level??0)||atLevel||1;
+      const {document,atLevel,advanced}=queue.shift();
+      for(const benefit of array(document.system?.benefits).filter(item=>allowedBenefit(document,item,level,advanced))){
+        const benefitLevel=(document.type==='path'?0:Number(benefit.level??0))||atLevel||1;
         if(benefit.uuid){
           const linked=catalog.entry?.(benefit.uuid)??catalog.items.find(item=>item.uuid===benefit.uuid);
           if(benefit.type==='heritage'&&linked?.uuid!==(catalog.entry?.(selections.heritage)?.uuid??selections.heritage))continue;
-          if(!linked)throw Error(`Benefício inacessível no catálogo: ${benefit.uuid}`);
+          if(!linked){if(!missing.some(row=>row.uuid===benefit.uuid))missing.push({owner:document.name,uuid:benefit.uuid});continue;}
           const child=await catalog.document(linked.uuid);
           if(!includedByUuid.has(linked.uuid)){
             const node={entry:linked,document:child,originId:benefit._id,parentUuid:document.uuid,atLevel:benefitLevel};
@@ -78,7 +79,9 @@ export async function buildCharacterPlan(catalog,selections={},choices={},target
     group.options=await entriesFromUuids(catalog,uuids);group.populated=true;
     for(const uuid of array(choices[group.id]).filter(Boolean)){
       const entry=catalog.entry?.(uuid)??catalog.items.find(item=>item.uuid===uuid);
-      if(entry)enqueue(entry,await catalog.document(entry.uuid),group.atLevel,true);
+      // Repetir no 7º nível a trilha do 2º dá as características avançadas dela (livro, “Trilha Avançada”).
+      const advanced=entry?.type==='path'&&[...groups.values()].some(other=>other.granting==='path'&&other.atLevel<group.atLevel&&array(choices[other.id]).includes(uuid));
+      if(entry)enqueue(entry,await catalog.document(entry.uuid),group.atLevel,true,advanced);
     }
   };
   await processQueue();
@@ -106,7 +109,7 @@ export async function buildCharacterPlan(catalog,selections={},choices={},target
     }
   }
   while(true){const pending=[...groups.values()].filter(group=>!group.populated);if(!pending.length&&!queue.length)break;for(const group of pending)await populate(group);await processQueue();}
-  return {level,roots,included,groups:[...groups.values()].sort((a,b)=>a.atLevel-b.atLevel||a.title.localeCompare(b.title,'pt-BR'))};
+  return {level,roots,included,missing,groups:[...groups.values()].sort((a,b)=>a.atLevel-b.atLevel||a.title.localeCompare(b.title,'pt-BR'))};
 }
 
 export const buildLevelOnePlan=(catalog,selections={})=>buildCharacterPlan(catalog,selections,{},1);
@@ -116,6 +119,9 @@ export const prowessByStyle={
   'combate com arma a distancia':'facanha com arma a distancia','combate com duas armas':'facanha de duas armas',
   'combate desarmado':'facanha desarmada','combate montado':'facanha montada','combate com uma arma':'facanha com uma arma'
 };
+
+/** Herói Avançado (trilha avançada): +1 em um atributo à escolha, até +5. */
+export const hasHeroBoost=plan=>Boolean(plan?.included.some(item=>normalize(item.entry.name).startsWith('heroi avancado')));
 
 export function validateBenefitChoices(plan,choices={}){
   const errors=[];

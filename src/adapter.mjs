@@ -8,7 +8,7 @@ export function assertCompatible(game) {
 }
 export function actorSource(draft, userId) {
   if (!draft.name?.trim()) throw Error('Dê um nome ao personagem.');
-  if (!draft.attributes || Object.values(draft.attributes).some(v=>!Number.isInteger(v)||v< -4||v>4)) throw Error('Atributos inválidos.');
+  if (!draft.attributes || Object.values(draft.attributes).some(v=>!Number.isInteger(v)||v< -4||v>5)) throw Error('Atributos inválidos.');
   if (Object.keys(ABILITIES).some(k=>!(k in draft.attributes))) throw Error('Faltam atributos.');
   return {
     name:draft.name.trim(), type:'character', img:draft.portrait||'icons/svg/mystery-man.svg',

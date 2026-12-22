@@ -1,5 +1,5 @@
 import { auditCatalog } from './coverage.mjs';
-import { normalize } from './rules.mjs';
+import { normalize, parseMoneyRule, registerBackgroundMoney } from './rules.mjs';
 import { registerBackground } from './training.mjs';
 import { registerBackgroundNote } from './equipment.mjs';
 
@@ -46,7 +46,7 @@ export class Catalog {
     this.items=[...chosen.values()].sort((a,b)=>a.name.localeCompare(b.name,'pt-BR')||a.uuid.localeCompare(b.uuid));
     for(const entry of this.allItems)this.aliases.set(entry.uuid,chosen.get(identity(entry))?.uuid??entry.uuid);
     // Antecedentes de suplemento trazem o próprio treino numa flag do item.
-    for(const entry of this.items){const data=entry.type==='background'&&entry.flags?.quedaco?.training;if(data){registerBackground(entry.name,data);registerBackgroundNote(entry.name,data.equipment);}}
+    for(const entry of this.items){const data=entry.type==='background'&&entry.flags?.quedaco?.training;if(data){registerBackground(entry.name,data);registerBackgroundNote(entry.name,data.equipment);registerBackgroundMoney(entry.name,data.money??parseMoneyRule(data.equipment));}}
     this.audit=auditCatalog(this.items);
     return this;
   }

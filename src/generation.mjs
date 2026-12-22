@@ -1,5 +1,5 @@
 import {ABILITIES,normalize,classRules,backgroundRules,startingMoney,carryingCapacity} from './rules.mjs';
-import {buildCharacterPlan,validateBenefitChoices,prowessByStyle} from './benefits.mjs';
+import {buildCharacterPlan,validateBenefitChoices,prowessByStyle,hasHeroBoost} from './benefits.mjs';
 import {grantOptions} from './npc-templates.mjs';
 import {buildTrainingPlan,resolveTraining,APTITUDES,aptitudeKey} from './training.mjs';
 import {buildClassEquipmentPlan,buildBackgroundEquipmentPlan,resolveEquipmentPlan,mergeEquipmentResults,totalVolume} from './equipment.mjs';
@@ -19,6 +19,8 @@ const ROLES=[
   {name:'Erudito',terms:['erudito','erudita','pesquisador','pesquisadora','historiador'],className:'Especialista',background:'Erudito',priorities:['int','wis','con','dex','cha','str']},
   {name:'Ocultista',terms:['mago','maga','conjurador','conjuradora'],className:'Ocultista',background:'Agouro',priorities:['wis','con','dex','int','cha','str']}
 ];
+// Sem função na descrição, a classe orienta os três atributos mais altos. O Especialista serve a qualquer um.
+const CLASS_PRIORITIES={combatente:random=>[...shuffled(['str','dex'],random),'con','wis','cha','int'],ocultista:random=>{const mental=shuffled(['int','wis','cha'],random);return [mental[0],'con','dex',mental[1],mental[2],'str'];}};
 export function shuffled(values,random=Math.random){
   const result=[...values];for(let i=result.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[result[i],result[j]]=[result[j],result[i]];}return result;
 }
@@ -167,6 +169,7 @@ export async function generateCharacter(catalog,request,{random=Math.random,inde
   if(!selections.curse)delete selections.curse;
   const slots=shuffled([0,1,2,3,4,5],random),base=[3,2,1,1,0,-1];
   if(role){const ranking=shuffled(role.priorities.slice(0,3),random).concat(role.priorities.slice(3));Object.keys(ABILITIES).forEach((key,i)=>{slots[i]=ranking.indexOf(key);});}
+  else if(CLASS_PRIORITIES[normalize(className)]){const ranking=CLASS_PRIORITIES[normalize(className)](random);Object.keys(ABILITIES).forEach((key,i)=>{slots[i]=ranking.indexOf(key);});}
   const boost=choose(slots.map((slot,i)=>base[slot]<3?i:null).filter(value=>value!==null));
   const attributes=Object.fromEntries(Object.keys(ABILITIES).map((key,i)=>[key,base[slots[i]]+(i===boost?1:0)]));
   const spellcasting=shuffled(['int','wis','cha'],random).sort((a,b)=>attributes[b]-attributes[a])[0];
@@ -174,12 +177,15 @@ export async function generateCharacter(catalog,request,{random=Math.random,inde
   const draft={name,biography:[request.text,role?`Função proposta: ${role.name}.`:'',gnome?`Ânima: ${request.animal||animal?.name||'a definir'}.`:''].filter(Boolean).join('\n'),level:request.level,selections,noCurse:!selections.curse,attributes,method:'fixed',slots,boost,spellcasting,hpMethod:'fixed',hpRolls:[],portrait:'',token:'',cash:0,moneyOverride:null,animal:gnome?(request.animal||animal?.name||''):''};
   const benefits=await chooseBenefits(catalog,selections,request.level,random,animal);
   issues.push(...benefits.issues);
+  // Trilha avançada: +1 no maior atributo que ainda comporta (máximo +5).
+  const final={...attributes};
+  if(hasHeroBoost(benefits.plan)){draft.heroBoost=Object.keys(ABILITIES).sort((a,b)=>attributes[b]-attributes[a]).find(key=>attributes[key]<5);final[draft.heroBoost]+=1;}
   if(gnome)notes.push('Ânima é um perfil narrativo de campanha; confira as características propostas nos compêndios.');
   const usedSpells=new Set(benefits.plan.groups.filter(group=>group.granting==='spell').flatMap(group=>benefits.choices[group.id]??[]));
   const cantrips=[];
   for(const entry of catalog.list('spell'))if(!usedSpells.has(entry.uuid)&&Array.from((await catalog.document(entry.uuid)).system?.descriptors??[]).includes('cantrip'))cantrips.push(entry);
   let training,equipment;
-  try{training=chooseTraining(className,backgroundName,spellcasting,attributes.int,random,cantrips);}catch(error){issues.push(error.message);}
+  try{training=chooseTraining(className,backgroundName,spellcasting,final.int,random,cantrips);}catch(error){issues.push(error.message);}
   const dice=rule=>Array.from({length:rule.dice},()=>Math.floor(random()*(rule.sides??6))+1).reduce((sum,value)=>sum+value,0);
   const sums={class:dice(classRules(className).money),background:dice(backgroundRules(backgroundName))};
   const money=startingMoney(className,backgroundName,sums.class,sums.background);
@@ -187,10 +193,10 @@ export async function generateCharacter(catalog,request,{random=Math.random,inde
     try{
       for(let attempt=0;attempt<16;attempt++){
         equipment=await chooseEquipment(catalog,className,backgroundName,training.resolved.proficiencies,random);
-        if(totalVolume(equipment.resolved.items)<=carryingCapacity(attributes.str))break;
+        if(totalVolume(equipment.resolved.items)<=carryingCapacity(final.str))break;
       }
       issues.push(...equipment.resolved.errors);
-      if(totalVolume(equipment.resolved.items)>carryingCapacity(attributes.str))issues.push('A carga sorteada excede a capacidade. Ajuste o equipamento na revisão.');
+      if(totalVolume(equipment.resolved.items)>carryingCapacity(final.str))issues.push('A carga sorteada excede a capacidade. Ajuste o equipamento na revisão.');
     }catch(error){issues.push(error.message);}
   }
   return {draft,benefitChoices:benefits.choices,trainingChoices:training?.choices??{},equipmentChoices:equipment?.choices??{},sums,issues:[...new Set(issues)],notes,money,createdActorId:null};
