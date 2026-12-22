@@ -9,6 +9,13 @@ export function assertCreatorAccess(game=globalThis.game){
   if(!game.user?.isGM&&!playerCreationEnabled(game))throw Error('A Mestra desativou a criação de personagens para jogadores.');
   if(!game.user?.can('ACTOR_CREATE'))throw Error('Seu usuário não tem permissão para criar personagens. Peça à Mestra para conferir a permissão de criar Atores.');
 }
+/** Modos da tela inicial que um jogador pode usar. Aleatório e grupo ficam só com a Mestra. */
+export const PLAYER_MODES=Object.freeze(['manual']);
+const MODE_LABELS={manual:'Passo a passo',random:'Personagem aleatório',group:'Grupo por descrição'};
+export function canUseCreatorMode(mode,game=globalThis.game){return game.user?.isGM===true||PLAYER_MODES.includes(mode);}
+export function assertCreatorMode(mode,game=globalThis.game){
+  if(!canUseCreatorMode(mode,game))throw Error(`Somente a Mestra pode usar ${MODE_LABELS[mode]??'este modo'}. Use o Passo a passo.`);
+}
 export function registerPlayerAccess(game=globalThis.game,{onChange=()=>{}}={}){
   game.settings.register(ID,PLAYER_ACCESS_KEY,{name:'Permitir criação de personagens aos jogadores',scope:'world',config:false,type:Boolean,default:false,onChange});
   game.settings.register(ID,GRANTS_KEY,{scope:'world',config:false,type:Array,default:[]});

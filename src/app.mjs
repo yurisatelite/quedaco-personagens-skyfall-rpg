@@ -5,7 +5,7 @@ import {buildTrainingPlan,resolveTraining,actorTrainingUpdate,SKILLS,APTITUDES,L
 import {buildClassEquipmentPlan,buildBackgroundEquipmentPlan,resolveEquipmentPlan,mergeEquipmentResults,shopItems,resolvePurchases,totalVolume,itemVolume} from './equipment.mjs';
 import {MODULE_ID,escapeHTML as e,safeImage,baixarArquivo,createDraft,addResolvedPlan,addInventory,refillResources,applyHitPointProgression,finalizeClassProgression,finalizePathProgression} from './adapter.mjs';
 import {classProgression,requiresSpellcasting} from './progression.mjs';
-import {assertCreatorAccess,playerCreationEnabled,configurePlayerCreation,actorFolders,PLAYER_FOLDER_KEY} from './player-access.mjs';
+import {assertCreatorAccess,assertCreatorMode,canUseCreatorMode,playerCreationEnabled,configurePlayerCreation,actorFolders,PLAYER_FOLDER_KEY} from './player-access.mjs';
 import {STEPS,STAGES,stageFor,brand,navigation,modeCards} from './creator-layout.mjs';
 import {interpretRequest,generateCharacter} from './generation.mjs';
 import {grantOptions} from './npc-templates.mjs';
@@ -62,7 +62,7 @@ export class CreatorApp extends foundry.applications.api.ApplicationV2 {
     this.screen='manual';
   }
   async generateProposals(index=null){
-    if(this.screen==='group'&&!game.user.isGM)throw Error('Somente a Mestra pode gerar grupos.');
+    assertCreatorMode(this.generatorMode(),game);
     assertCreatorAccess(game);
     const request=interpretRequest(this.catalog,{...this.generator,count:this.screen==='group'?this.generator.count:1});
     if(request.issues.length)throw Error(request.issues.join(' '));
@@ -77,9 +77,11 @@ export class CreatorApp extends foundry.applications.api.ApplicationV2 {
     }
     this.generated=rows;this._scrollGeneratedIntoView=true;
   }
+  /** Modo do gerador em uso (aleatório ou grupo), inclusive ao editar uma prévia. */
+  generatorMode(){return [this.screen,this._returnScreen].includes('group')?'group':'random';}
   async createProposals(){
     assertCreatorAccess(game);
-    if(this.screen==='group'&&!game.user.isGM)throw Error('Somente a Mestra pode criar grupos.');
+    assertCreatorMode(this.generatorMode(),game);
     const pending=this.generated.filter(row=>!row.createdActorId);
     if(!pending.length)throw Error('Não há fichas novas para criar.');
     if(pending.some(row=>row.error||row.issues.length||!row.reviewed))throw Error('Revise cada personagem, resolva as pendências e marque as fichas que deseja criar.');
@@ -100,9 +102,11 @@ export class CreatorApp extends foundry.applications.api.ApplicationV2 {
     this.message='Fichas criadas na pasta configurada, com Owner para a conta que realizou a criação.';
   }
   async _renderHTML(){
+    // Jogador nunca vê o gerador, mesmo que a tela tenha sido trocada por fora dos botões.
+    if(['random','group'].includes(this.screen)&&!canUseCreatorMode(this.screen,game))this.screen='home';
     this.saveDraft();
     if(!this.loading&&this.visited.size)this.visited.add(this.step);
-    const toolbar=`<div class="sy-toolbar">${this.screen!=='home'?'<button data-op="home">← Início</button>':''}${this.screen==='manual'?'<button data-op="fillRandom" title="Mantém as escolhas atuais de legado, herança, classe e antecedente">Sortear restante</button><button data-op="summary" aria-expanded="'+((this.element?.clientWidth??globalThis.innerWidth??1240)>1000?!this.summaryHidden:this.summaryOpen)+'">Resumo</button>':''}${game.user.isGM?'<button data-op="settings">Jogadores</button>':''}<details class="sy-tools"><summary aria-label="Ferramentas">⋯</summary><button data-op="audit">Conferir conteúdo</button></details></div>`;
+    const toolbar=`<div class="sy-toolbar">${this.screen!=='home'?'<button data-op="home">← Início</button>':''}${this.screen==='manual'?(canUseCreatorMode('random',game)?'<button data-op="fillRandom" title="Mantém as escolhas atuais de legado, herança, classe e antecedente">Sortear restante</button>':'')+'<button data-op="summary" aria-expanded="'+((this.element?.clientWidth??globalThis.innerWidth??1240)>1000?!this.summaryHidden:this.summaryOpen)+'">Resumo</button>':''}${game.user.isGM?'<button data-op="settings">Jogadores</button><details class="sy-tools"><summary aria-label="Ferramentas">⋯</summary><button data-op="audit">Conferir conteúdo</button></details>':''}</div>`;
     const header=`<header>${brand()}${toolbar}</header>`;
     const message=this.message?`<p class="sy-alert" role="status">${e(this.message)}</p>`:'';
     if(this.screen==='home')return `<div class="sy-shell">${header}<main class="sy-home">${message}<span class="sy-eyebrow">SUA PRÓXIMA HISTÓRIA COMEÇA AQUI</span><h2>Quem você vai ser?</h2><p>Crie um aventureiro de Skyfall com o conteúdo da sua mesa.</p>${this.loading?'<p role="status">Carregando os compêndios acessíveis…</p>':modeCards(game.user.isGM)}<div class="sy-home-note"><span aria-hidden="true">◇</span><p>Escolhas livres. Regras dos seus compêndios. A ficha só é criada depois da sua revisão.</p></div></main><footer><small>Skyfall RPG · níveis 1–12</small><small>${this.catalog.items.length} opções acessíveis na mesa</small></footer></div>`;
@@ -315,7 +319,8 @@ export class CreatorApp extends foundry.applications.api.ApplicationV2 {
       if(op==='summary'){if((this.element?.clientWidth??innerWidth)>1000)this.summaryHidden=!this.summaryHidden;else this.summaryOpen=!this.summaryOpen;}
       if(op==='settings'){if(!game.user.isGM)throw Error('Somente a Mestra configura o acesso.');this.saveDraft();this.playerSettings=null;this.screen='settings';}
       if(op==='saveSettings'){if(!game.user.isGM)throw Error('Somente a Mestra configura o acesso.');await configurePlayerCreation(this.playerSettings);this.message='Configuração salva. Cada jogador recebe Owner nas fichas que criar.';}
-      if(op==='random'||op==='group'){if(op==='group'&&!game.user.isGM)throw Error('Somente a Mestra prepara grupos.');this.saveDraft();this._manualSnapshot=this.snapshot();this.screen=op;this.generated=[];this.interpreted=null;}
+      if(['rerollGenerated','editGenerated','returnGenerated','createGenerated','openGenerated'].includes(op))assertCreatorMode(this.generatorMode(),game);
+      if(op==='random'||op==='group'){assertCreatorMode(op,game);this.saveDraft();this._manualSnapshot=this.snapshot();this.screen=op;this.generated=[];this.interpreted=null;}
       if(op==='generate')await this.generateProposals();
       if(op==='rerollGenerated'){const index=Number(button.dataset.index);if(this.generated[index]?.createdActorId)throw Error('Esta ficha já foi criada.');await this.generateProposals(index);}
       if(op==='editGenerated'){const index=Number(button.dataset.index),row=this.generated[index];if(!row?.draft||row.createdActorId)throw Error('Prévia indisponível para edição.');this._returnScreen=this.screen;this._manualSnapshot??=this.snapshot();await this.loadProposal(row,index);}
@@ -325,6 +330,7 @@ export class CreatorApp extends foundry.applications.api.ApplicationV2 {
         const row=this.generated[this._editingRow];Object.assign(row,this.snapshot(),{issues:this.errors(),reviewed:false,money:this.money()});this._editingRow=null;if(this._manualSnapshot){await this.loadProposal(this._manualSnapshot);}this.screen=this._returnScreen??'random';
       }
       if(op==='fillRandom'){
+        assertCreatorMode('random',game);
         if(this.actor)throw Error('A ficha já foi criada. Volte ao início para preparar outra.');
         const ok=await foundry.applications.api.DialogV2.confirm({window:{title:'Sortear restante'},content:'<p>Manter nome, nível, conceito, legado, herança, classe, antecedente e maldição já escolhidos. Sortear novamente atributos, benefícios, treinamento, dinheiro e equipamento?</p>'});
         if(ok){const previous={...this.draft},request=interpretRequest(this.catalog,{text:'',level:previous.level,fixed:previous.selections,noCurse:previous.noCurse,animal:previous.animal});await this.showBusy('Sorteando escolhas…');const row=await generateCharacter(this.catalog,request);row.draft={...row.draft,name:previous.name||row.draft.name,biography:previous.biography,portrait:previous.portrait,token:previous.token};const editing=this._editingRow;await this.loadProposal(row,editing);this.message=row.issues.length?row.issues.join(' '):'Proposta pronta. Revise as escolhas antes de criar a ficha.';}
@@ -346,7 +352,7 @@ export class CreatorApp extends foundry.applications.api.ApplicationV2 {
       if(op==='toggleShopInfo'){this.showShopInfo=!this.showShopInfo;try{localStorage.setItem('quedaco-shop-info',this.showShopInfo?'1':'0');}catch{}}
       if(op==='editEquipment'){this.equipmentFinalized=false;this.purchasesCash.clear();this.purchasesBudget.clear();}
       if(['buyCash','removeCash','buyBudget','removeBudget'].includes(op)){const cart=op.includes('Budget')?this.purchasesBudget:this.purchasesCash,delta=op.startsWith('buy')?1:-1,next=(cart.get(uuid)??0)+delta;if(next>0)cart.set(uuid,next);else cart.delete(uuid);}
-      if(op==='audit'){const report={...this.catalog.report(),benefitGraph:await this.catalog.auditBenefits()};baixarArquivo(JSON.stringify(report,null,2),'application/json','skyfall-auditoria-catalogo.json');this.message=`Auditoria exportada: ${report.missing.length} nomes do livro não localizados; ${report.benefitGraph.missing.length} vínculos quebrados; ${report.benefitGraph.unlinkedHeritages.length} heranças sem legado vinculado.`;}
+      if(op==='audit'){if(!game.user.isGM)throw Error('Somente a Mestra confere o conteúdo da mesa.');const report={...this.catalog.report(),benefitGraph:await this.catalog.auditBenefits()};baixarArquivo(JSON.stringify(report,null,2),'application/json','skyfall-auditoria-catalogo.json');this.message=`Auditoria exportada: ${report.missing.length} nomes do livro não localizados; ${report.benefitGraph.missing.length} vínculos quebrados; ${report.benefitGraph.unlinkedHeritages.length} heranças sem legado vinculado.`;}
       if(op==='rollAttributes'||op==='rerollLowest'){const rollOne=async()=>{const roll=await new Roll('4d6').evaluate();return conventionalRoll(roll.dice[0].results.map(d=>d.result));};if(op==='rollAttributes'){this.rolls=[];for(let i=0;i<6;i++)this.rolls.push(await rollOne());this.rollSlots=[0,1,2,3,4,5];}else{const i=this.rolls.findIndex(r=>r.total===Math.min(...this.rolls.map(r=>r.total)));this.rolls[i]=await rollOne();}this.applyRolled();}
       if(op==='rollHitPoints'){const rule=classRules(this.selected('class')?.name);if(!rule?.die)throw Error('Dado de vida da classe não localizado.');const roll=await new Roll(`${this.draft.level-1}d${rule.die}`).evaluate();this.draft.hpRolls=roll.dice.flatMap(die=>die.results.map(result=>result.result));}
       if(op==='swap'){const order=[0,1,2,3,4,5];[order[this.swap[0]],order[this.swap[1]]]=[order[this.swap[1]],order[this.swap[0]]];this.rollSlots=order;this.applyRolled();}
