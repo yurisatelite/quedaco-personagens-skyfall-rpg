@@ -65,7 +65,11 @@ async function chooseBenefits(catalog,selections,level,random,animal){
       let options=[...group.options].sort((a,b)=>order.indexOf(a.uuid)-order.indexOf(b.uuid));
       if(group.granting==='spell')options=options.filter(row=>!usedSpells.has(row.uuid));
       if(group.granting==='feat')options=options.filter(row=>!usedFeats.has(row.uuid));
-      if(animal&&gnomeOwners.has(group.owner.uuid)&&group.granting==='feat')options=options.filter(row=>animal.traits.some(name=>normalize(name)===normalize(row.name)));
+      if(animal&&gnomeOwners.has(group.owner.uuid)&&group.granting==='feat'){
+        // Traços do animal primeiro; se o perfil não basta para o bloco (ex.: 2 Heranças Maiores), completa com os demais.
+        const fromAnimal=options.filter(row=>animal.traits.some(name=>normalize(name)===normalize(row.name)));
+        options=fromAnimal.length>=group.count?fromAnimal:[...fromAnimal,...options.filter(row=>!fromAnimal.includes(row))];
+      }
       if(group.query==='combat-prowess'&&normalize(group.title)==='facanhas de combate'){
         const style=plan.groups.find(row=>row.query==='fighting-style');
         const styleUuid=style&&(next[style.id]??choices[style.id])?.[0];

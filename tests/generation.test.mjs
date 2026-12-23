@@ -63,3 +63,14 @@ test('grupo conserva todos os Tôra e distribui funções de campanha sem impor 
   assert.equal(new Set(rows.map(row=>row.draft.name)).size,4);
   for(const row of rows){assert.deepEqual(row.issues,[]);assert.match(row.draft.biography,/Função proposta/);}
 });
+test('“2 Heranças Maiores” com ânima: o sorteio põe o traço do animal e completa a segunda maior',async()=>{
+  const c=generationFixture(),id=n=>`Compendium.fixture.Item.${n}`;
+  // Estrutura real do compêndio: a herança aponta duas vezes para o mesmo contêiner de escolha.
+  const two={uuid:id('twoMajor'),name:'2 Heranças Maiores',type:'heritage',img:'',system:{benefits:[{_id:'m1',type:'feature',uuid:id('major')},{_id:'m2',type:'feature',uuid:id('major')}],feats:[],descriptors:[]}};
+  c.items.push(two);c.entry(id('gnome')).system.benefits.push({type:'heritage',uuid:two.uuid});
+  const row=await generateCharacter(c,interpretRequest(c,{text:'gnomo ânima de gato Combatente nível 1',fixed:{heritage:two.uuid}}),{random:seeded()});
+  assert.deepEqual(row.issues,[]);
+  const traits=Object.values(row.benefitChoices).flat().map(uuid=>c.entry(uuid)?.name);
+  assert.ok(traits.includes('Predador'),'o traço maior do gato vem primeiro');
+  assert.ok(traits.includes('Dentes Afiados'),'a segunda maior vem das outras opções');
+});

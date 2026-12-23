@@ -158,7 +158,10 @@ function entryByName(catalog,type,name){
 export async function grantOptions(plan,group,catalog,choices){
   if(group.granting!=='feat')return group.options;
   const query=String(group.query??'').split(/[,;]/).map(value=>value.trim()).filter(Boolean);
-  const entries=[...plan.roots.map(row=>row.entry),...plan.included.map(row=>row.entry),...Object.values(choices).flat().map(uuid=>catalog.entry(uuid)).filter(Boolean)];
+  // Só o que a personagem já tem neste nível: trilha escolhida no 7º não dá talento ao bloco do 5º.
+  const until=row=>!(Number(row?.atLevel)>Number(group.atLevel));
+  const picked=Object.entries(choices).filter(([id])=>until(plan.groups?.find(other=>other.id===id))).flatMap(([,list])=>arr(list));
+  const entries=[...plan.roots.map(row=>row.entry),...plan.included.filter(until).map(row=>row.entry),...picked.map(uuid=>catalog.entry(uuid)).filter(Boolean)];
   const documents=await Promise.all([...new Map(entries.map(entry=>[entry.uuid,entry])).values()].map(entry=>catalog.document(entry.uuid)));
   const owners=query.length?documents.filter(doc=>query.includes(doc.type)||query.includes(doc.system?.identifier)):[group.owner];
   // Talentos de suplemento não estão na lista do dono oficial: entram pelo vínculo do próprio item.

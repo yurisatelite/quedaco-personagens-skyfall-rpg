@@ -97,6 +97,15 @@ test('progressão corrige a média do Skyfall sem apagar outros bônus de vida',
   assert.deepEqual(update['system.modifiers.hp.totalExtra'],['2','3']);
 });
 
+test('ajuste de vida grava sobre a base da ficha, sem copiar o bônus que vem de efeito (Sangue Empoderado +3)',async()=>{
+  globalThis.game={settings:{get:()=> 'mean'}};
+  let update;
+  // Derivado = base ['2'] + efeito ['3']. Gravar o derivado duplicaria o +3 do efeito.
+  const actor={items:[{type:'class',system:{initial:true,hitDie:{die:'1d10'}}}],_source:{system:{modifiers:{hp:{totalExtra:['2']}}}},system:{modifiers:{hp:{totalExtra:['2','3']}}},update:async data=>{update=data;}};
+  await applyHitPointProgression(actor,{level:2,hpMethod:'fixed',hpRolls:[]});
+  assert.deepEqual(update['system.modifiers.hp.totalExtra'],['2','1']);
+});
+
 test('níveis de classe usam as origens nativas que a ficha Skyfall exibe manualmente',()=>{
   assert.deepEqual(classOrigins(4),['class-01','class-02','class-03','class-04']);
   assert.deepEqual(classOrigins(99).slice(-1),['class-12']);

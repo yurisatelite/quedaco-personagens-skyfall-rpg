@@ -17,7 +17,9 @@ export function actorSource(draft, userId) {
     system:{abilities:Object.fromEntries(Object.entries(draft.attributes).map(([k,value])=>[k,{value}])),
       currency:wallet(draft.cash),...(draft.spellcasting?{spellcasting:draft.spellcasting}:{}),
       biography:escapeHTML(draft.biography??'').replace(/\n/g,'<br>'),
-      resources:{hp:{value:0},ep:{value:0},shadow:{value:5},catharsis:{value:0}}},
+      resources:{hp:{value:0},ep:{value:0},shadow:{value:5},catharsis:{value:0}},
+      // Tamanho e deslocamento vêm da prosa do legado/herança (bodyFromProse); sem eles fica o padrão do sistema.
+      ...(draft.size?{size:draft.size}:{}),...(Number.isFinite(draft.walk)?{movement:{walk:draft.walk}}:{})},
     flags:{[MODULE_ID]:{state:'draft',draftVersion:2,creator:userId,targetLevel:draft.level??1,plan:draft.selections,notes:{debt:draft.debt??0,equipmentBudget:draft.equipmentBudget??0,hpRolls:draft.hpRolls??[],animal:String(draft.animal??'')}}}
   };
 }
@@ -186,7 +188,8 @@ export async function addResolvedPlan(actor,planItems,catalog) {
     if (item.entry.type!=='path'&&seen.has(item.entry.uuid)) continue;
     const document=item.document??await catalog.document(item.entry.uuid);
     (document.type==='path'?paths:batch).push(embeddedSource(document,item.originId,item.level));
-    if(item.entry.type!=='path')seen.add(item.entry.uuid);
+    // Trilha repetida vira path-02; talento repetido só chega aqui se ele se repete (validateBenefitChoices).
+    if(!['path','feat'].includes(item.entry.type))seen.add(item.entry.uuid);
   }
   const BenefitsDialog=globalThis.skyfall?.applications?.BenefitsDialog;
   const originalPrompt=BenefitsDialog?.prompt;
@@ -230,7 +233,9 @@ export async function applyHitPointProgression(actor,draft) {
   if(worldMethod==='user')updates['flags.skyfall.hpPerLevelMethod']=draft.hpMethod==='rolled'?'roll':'mean';
   if(effectiveMethod==='mean'){
     const systemMean=Math.floor((die+1)/2),adjustment=values.reduce((sum,value)=>sum+value,0)-systemMean*(level-1);
-    const extras=Array.from(actor.system.modifiers?.hp?.totalExtra??[]).map(String).filter(Boolean);
+    // Base gravada da ficha, não o valor derivado: o derivado já traz os bônus de efeito (ex.: Sangue Empoderado +3)
+    // e regravá-lo faria o efeito contar duas vezes.
+    const extras=Array.from((actor._source??actor).system?.modifiers?.hp?.totalExtra??[]).map(String).filter(Boolean);
     if(adjustment)extras.push(String(adjustment));
     updates['system.modifiers.hp.totalExtra']=extras;
   }

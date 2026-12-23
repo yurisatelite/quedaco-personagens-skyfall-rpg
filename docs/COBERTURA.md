@@ -30,7 +30,16 @@ Este arquivo distingue catálogo, texto de regras, escolhas variáveis e ficha j
 - Equipamento dos 20 antecedentes: itens concretos disponíveis no compêndio entram no inventário, escolhas respeitam preço e proficiência, e pertences narrativos são preservados nas notas da criação.
 - Compras adicionais descontam a bolsa em Trocados; a verba do Viajante Intrépido permanece separada e só aceita itens de exploração. A prévia soma o volume dos itens e compara com a capacidade calculada pela FOR.
 
+- Tamanho e deslocamento do legado/herança, que no Skyfall só existem em prosa, gravados na ficha (0.7.0).
+- Heranças do Gnomo com as duas escolhas do livro e do Sabido com "2 maiores" ou "1 maior e 2 menores" (0.7.0).
+- Conferência integrada no Foundry 14 (mundo de teste, 23/12/2026): 69 cadeias classe × trilha criadas do nível 1 ao 12, todos os pares legado × herança e cada escolha interna de herança, conferidas contra compêndios e livro (itens, efeitos, PV, PE, proficiência, treino, moedas, tamanho, deslocamento). Ver `docs/MAPA-DO-MODULO.md`.
+
 ## Pendente antes de liberar como criador completo
+
+- Deslocamentos especiais escritos só em prosa, sem efeito no compêndio: Anfíbio (natação), Audacioso (escalada e natação), Corpo Ágil (escalada 9 m), Maúna Iguana e Patinhas Grudentas (escalada). O correto é o compêndio ganhar o efeito, como o Escalador já tem; o esquema do Skyfall nem tem campo de escalada.
+- "Estoque Ampliado" (Vendedor Ambulante) aponta para três itens que não existem no `skyfall-core`.
+- Sentidos (visão no escuro etc.) não têm campo na ficha do Skyfall.
+- O criador não sobe de nível uma ficha existente; ele cria direto no nível escolhido.
 
 - A herança `Corte do Crepúsculo` (sem vínculo no compêndio) é oferecida aos Elfes desde 0.5.0.
 - Completar escolhas variáveis contidas apenas em prosa dentro de alguns legados e talentos, incluindo tamanho, deslocamento, bênçãos e outras decisões internas.

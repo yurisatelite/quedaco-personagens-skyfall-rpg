@@ -86,3 +86,25 @@ export function startingMoney(className, backgroundName, classSum, backgroundSum
   const cash = fromClass + (bg.budgetOnly ? 0 : fromBackground);
   return { cash, wallet: wallet(cash), fromClass, fromBackground, equipmentBudget: bg.budgetOnly ? fromBackground : 0, debt: bg.debt ? fromBackground*10 : 0 };
 }
+/** Tamanho e deslocamento do corpo: o Skyfall só os traz em prosa (descrição do legado, da herança
+ *  e dos traços dela), sem campo nem efeito. Recebe os textos do mais geral ao mais específico;
+ *  o último que afirma algo sobre o próprio corpo prevalece. Frase com dois tamanhos é escolha
+ *  ("anuros podem ser Pequenos ou Médios") e não decide nada sozinha. */
+const BODY_SIZES=[['tiny',/\bminuscul[oa]s?\b/],['sm',/\bpequen[oa]s?\b/],['med',/\bmedi[oa]s?\b/],['lg',/\bgrandes?\b/],['huge',/\benormes?\b/],['gig',/\bcolossa(?:l|is)\b/]];
+const plainProse=value=>String(value??'').replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase().replace(/\s+/g,' ');
+export function bodyFromProse(texts=[]){
+  const body={};
+  for(const raw of texts){
+    // Texto puro ou {text, walk:false} quando o item já aplica o deslocamento por efeito (bodyTexts).
+    const text=plainProse(typeof raw==='string'?raw:raw?.text);
+    for(const sentence of text.split(/\.(?=\s|$)/)){
+      const own=/^\s*(?:[\w\s]{0,30}:\s*)?tamanho\b|seu tamanho e\b|voce e uma criatura\b/.test(sentence);
+      if(!own)continue;
+      const sizes=BODY_SIZES.filter(([,re])=>re.test(sentence)).map(([key])=>key);
+      if(sizes.length===1)body.size=sizes[0];
+    }
+    const walk=text.match(/deslocamento(?: e)? de (\d+(?:,\d+)?) ?m\b/);
+    if(walk&&raw?.walk!==false)body.walk=Number(walk[1].replace(',','.'));
+  }
+  return body;
+}
